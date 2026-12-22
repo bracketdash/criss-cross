@@ -2,6 +2,7 @@ const blankCells = document.querySelectorAll(".blank");
 const operatorInputs = document.querySelectorAll(".operator > input");
 const solutionInputs = document.querySelectorAll(".solution > input");
 const statusBar = document.querySelector(".ps-status-bar");
+const said = document.querySelector("#said");
 const STORAGE_KEY = "crisscross";
 
 const ops = {
@@ -77,32 +78,38 @@ function resetBlanks() {
 
 let pending = 0; // so an answer for clues since changed is never shown
 
+/** The bar: "" (waiting), "is-busy", "is-done" or "is-error", with words for screen readers. */
+function show(how) {
+  statusBar.className = "ps-status-bar" + (how ? " " + how : "");
+  said.textContent = how === "is-done" ? "Solved." : how === "is-error" ? "No numbers fit these clues." : "";
+}
+
 function checkBoard() {
   save();
   const mine = ++pending;
   const allFilledIn = [...operatorInputs, ...solutionInputs].every(
     ({ value }) => value.length
   );
-  statusBar.className = "ps-status-bar is-busy";
   if (!allFilledIn) {
     resetBlanks();
-    statusBar.className = "ps-status-bar";
+    show("");
     return;
   }
+  show("is-busy");
   const operators = [...operatorInputs].map(({ value }) => OP[value]);
-  const solutions = [...solutionInputs].map(({ value }) => parseInt(value, 10));
+  const solutions = [...solutionInputs].map(({ value }) => Number(value));
   setTimeout(() => {
     if (mine !== pending) return;
     const winningPermutation = solve(operators, solutions);
     if (!winningPermutation) {
       resetBlanks();
-      statusBar.className = "ps-status-bar is-error";
+      show("is-error");
       return;
     }
     blankCells.forEach((cell, index) => {
       cell.innerHTML = winningPermutation[index];
     });
-    statusBar.className = "ps-status-bar is-done";
+    show("is-done");
   }, 500);
 }
 
@@ -120,9 +127,7 @@ function handleKeyupOperator({ target }) {
 }
 
 function handleKeyupSolution({ target }) {
-  let value = target.value;
-  if (parseInt(value, 10) > 504) {
-    value = 504;
+  if (Number(target.value) > 504) {
     target.value = 504;
   }
   checkBoard();
