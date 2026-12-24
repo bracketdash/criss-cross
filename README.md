@@ -16,4 +16,4 @@ There are only 362,880 ways to put 1 to 9 in the nine squares, so the solver sim
 
 [Playset](https://bracketdash.github.io/playset/) draws the page: its stylesheet, the status bar, the help window and the light / dark / system switch. Its utils plugin saves the signs and totals and picks a random puzzle different from the last. All of it loads from jsDelivr, so the folder is just the page, `app.js` (the solver and the page's code), `puzzles.js` (the random puzzles) and `styles.css`. Open `index.html` straight from disk, or see it live.
 
-Tests: `npm install`, then `npm test`. `tests/solver.test.js` checks the solving (strictly left to right, through fractions), the signs you can type, and that each puzzle in `puzzles.js` has exactly one answer.
+Tests: `npm install`, then `npm test`. `tests/solver.test.js` checks the solving (strictly left to right, through fractions), the signs you can type, and that each puzzle in `puzzles.js` has exactly one answer. `tests/page.test.js` checks that `index.html` asks for the newest copy of each file. Run `npm run stamp` after changing one, so nobody's browser mixes the new page with an old file it had saved.

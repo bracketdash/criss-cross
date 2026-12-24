@@ -3,7 +3,8 @@
   "private": true,
   "description": "Fills in a Criss-Cross number grid: the numbers 1 to 9 that make every row and column come out to its total.",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "stamp": "node tools/stamp.js"
   },
   "devDependencies": {
     "playset": "^1.1.2"
