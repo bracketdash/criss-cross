@@ -1,4 +1,4 @@
-/* Criss-Cross: the page. The rules and the solver live in solver.js; play.js has the moves, hints, Auto and saving. */
+/* Criss-Cross: the page. The rules and the solver live in solver.js; Playset.puzzle has the moves, hints, Auto and saving. */
 (() => {
   "use strict";
   const S = window.CrissCrossSolver;
@@ -64,8 +64,8 @@
     else page.mark([[i, v]]);
   }
 
-  const page = window.PuzzlePage({
-    key: "crisscross",
+  const page = Playset.puzzle({
+    storageKey: "crisscross",
     most: 9,
     things: "numbers",
     none: "No numbers fit these signs and totals.",
