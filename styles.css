@@ -1,4 +1,4 @@
-/* Criss-Cross Solver: only what's particular to this app.
+/* Criss-Cross: only what's particular to this app.
    The frame and colors come from Playset (playset.css). */
 
 /* The puzzle grid sits on a soft tray; each square is a rounded cell. */
@@ -45,10 +45,11 @@
   height: 18px;
 }
 
-/* The numbers the solver finds. */
+/* The squares to fill in. */
 .cell.blank {
   background: var(--ps-surface);
-  color: var(--ps-accent);
+  color: var(--ps-ink);
+  padding: 0;
   font-size: 24px;
   font-weight: 600;
 }
@@ -112,7 +113,70 @@
   margin: 0;
 }
 
-.legend {
-  margin-top: var(--ps-space-3);
-  text-align: center;
+/* ---------- playing ---------- */
+
+.grid { margin: 0 auto; width: fit-content; }
+.cell.blank.is-selected { border: 2px solid var(--ps-accent); }
+.cell.blank.is-found { color: var(--ps-accent); }
+.cell.blank.is-new { background: var(--ps-accent-soft); }
+.cell.blank.is-error, .solution input.is-error { background: var(--ps-danger-soft); color: var(--ps-danger); }
+.grid.is-playing .operator, .grid.is-playing .solution { background: transparent; border-color: transparent; }
+.grid.is-playing input { cursor: default; }
+.pad .ps-key.is-used { opacity: 0.5; }
+
+.ps-status-bar { margin-top: var(--ps-space-3); }
+.note { margin: var(--ps-space-2) 0 0; text-align: center; }
+
+/* Two lines tall even for one, so the buttons below stay put from step to step. */
+.note:not([hidden]) { min-height: 2lh; }
+
+/* Small notes of what a square could be. */
+.notes {
+  align-content: center;
+  color: var(--ps-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 10px;
+  font-weight: var(--ps-weight-medium);
+  gap: 0 3px;
+  justify-content: center;
+  line-height: 1.15;
+  padding: 1px;
+}
+
+.notes i { font-style: normal; }
+#notes[aria-pressed="true"] { background: var(--ps-accent-soft); border-color: var(--ps-accent); color: var(--ps-accent); }
+
+/* The second pane: what a tap does, the pad, the moves, then the hints. */
+.panel-hint { margin: var(--ps-space-3) 0; text-align: center; }
+.pad { --ps-keys-cols: 5; margin: 0 auto var(--ps-space-3); }
+.pad .ps-key svg { display: block; margin: 0 auto; }
+.moves { flex-wrap: nowrap; gap: 6px; margin: 0 0 var(--ps-space-3); }
+.moves > button { padding-inline: 10px; white-space: nowrap; }
+
+.go {
+  display: flex;
+  gap: var(--ps-space-2);
+  margin-bottom: var(--ps-space-4);
+}
+
+.go > button {
+  flex: 1 1 auto;
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+
+.sizes { margin-top: var(--ps-space-3); }
+.ps-pane .ps-options { margin-top: var(--ps-space-3); }
+
+/* These set a display of their own, which would beat the hidden attribute. */
+[data-for][hidden], .go > button[hidden], .sums[hidden] { display: none; }
+
+@media (min-width: 960px) {
+  .panel-hint { margin-top: 0; }
+}
+
+@media (max-width: 350px) {
+  .go { gap: 6px; }
+  .go > button { font-size: var(--ps-text-sm); padding-inline: 6px; }
 }

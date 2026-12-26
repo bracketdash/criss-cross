@@ -1,226 +1,151 @@
-const blankCells = document.querySelectorAll(".blank");
-const operatorInputs = document.querySelectorAll(".operator > input");
-const solutionInputs = document.querySelectorAll(".solution > input");
-const statusBar = document.querySelector(".ps-status-bar");
-const said = document.querySelector("#said");
-const STORAGE_KEY = "crisscross";
+/* Criss-Cross: the page. The rules and the solver live in solver.js; play.js has the moves, hints, Auto and saving. */
+(() => {
+  "use strict";
+  const S = window.CrissCrossSolver;
 
-const ops = {
-  "+": (a, b) => a + b,
-  "-": (a, b) => a - b,
-  X: (a, b) => a * b,
-  "/": (a, b) => a / b,
-};
+  const boardEl = document.getElementById("board"), padEl = document.getElementById("pad");
+  const squares = [...boardEl.querySelectorAll(".blank")];
+  const signInputs = [...boardEl.querySelectorAll(".operator > input")];
+  const totalInputs = [...boardEl.querySelectorAll(".solution > input")];
 
-// The boxes show the real signs; the solver works with + - X /.
-const SIGN = { "+": "+", "-": "−", X: "×", "/": "÷" };
-const OP = { "+": "+", "−": "-", "×": "X", "÷": "/" };
+  // The boxes show the real signs; the solver works with + - X /.
+  const SIGN = { "+": "+", "-": "−", X: "×", "/": "÷" };
+  const NAMES = { "+": "add", "-": "subtract", X: "multiply", "/": "divide" };
+  const MOST = 504; // 9 × 8 × 7
 
-const inputClass = {
-  "+": "add",
-  "−": "subtract",
-  "×": "multiply",
-  "÷": "divide",
-};
-
-function fitsAllClues(o, s, p) {
-  const equations = [
-    [p[0], o[0], p[1], o[1], p[2]],
-    [p[3], o[5], p[4], o[6], p[5]],
-    [p[6], o[10], p[7], o[11], p[8]],
-    [p[0], o[2], p[3], o[7], p[6]],
-    [p[1], o[3], p[4], o[8], p[7]],
-    [p[2], o[4], p[5], o[9], p[8]],
-  ];
-  // Worked left to right (or top to bottom), ignoring the usual order of
-  // operations, as these puzzles are. Division may pass through fractions.
-  return equations.every((eq, i) => {
-    return Math.abs(ops[eq[3]](ops[eq[1]](eq[0], eq[2]), eq[4]) - s[i]) < 1e-9;
-  });
-}
-
-function solve(operators, solutions) {
-  const perm = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-  if (fitsAllClues(operators, solutions, [...perm])) {
-    return perm;
-  }
-  const counts = new Array(9).fill(0);
-  let i = 0;
-  while (i < 9) {
-    if (counts[i] < i) {
-      if (i % 2 === 0) {
-        const temp = perm[0];
-        perm[0] = perm[i];
-        perm[i] = temp;
-      } else {
-        const temp = perm[counts[i]];
-        perm[counts[i]] = perm[i];
-        perm[i] = temp;
-      }
-      if (fitsAllClues(operators, solutions, [...perm])) {
-        return perm;
-      }
-      counts[i]++;
-      i = 0;
-    } else {
-      counts[i] = 0;
-      i++;
-    }
-  }
-  return null;
-}
-
-function resetBlanks() {
-  blankCells.forEach((cell) => {
-    cell.innerHTML = "";
-  });
-}
-
-let pending = 0; // so an answer for clues since changed is never shown
-
-/** The bar: "" (waiting), "is-busy", "is-done" or "is-error", with words for screen readers. */
-function show(how) {
-  statusBar.className = "ps-status-bar" + (how ? " " + how : "");
-  said.textContent = how === "is-done" ? "Solved." : how === "is-error" ? "No numbers fit these clues." : "";
-}
-
-function checkBoard() {
-  save();
-  const mine = ++pending;
-  const allFilledIn = [...operatorInputs, ...solutionInputs].every(
-    ({ value }) => value.length
-  );
-  if (!allFilledIn) {
-    resetBlanks();
-    show("");
-    return;
-  }
-  show("is-busy");
-  const operators = [...operatorInputs].map(({ value }) => OP[value]);
-  const solutions = [...solutionInputs].map(({ value }) => Number(value));
-  setTimeout(() => {
-    if (mine !== pending) return;
-    const winningPermutation = solve(operators, solutions);
-    if (!winningPermutation) {
-      resetBlanks();
-      show("is-error");
-      return;
-    }
-    blankCells.forEach((cell, index) => {
-      cell.innerHTML = winningPermutation[index];
+  /** What breaks a rule on sight: a number used twice, or a full row or column that comes out wrong. */
+  function wrong(p, marks) {
+    const bad = { squares: new Set(), totals: new Set() };
+    marks.forEach((v, i) => { if (v && marks.indexOf(v) !== marks.lastIndexOf(v)) bad.squares.add(i); });
+    S.LINES.forEach(({ at, signs }, k) => {
+      const got = at.map((i) => marks[i]);
+      if (got.every(Boolean) && signs.every((s) => p.signs[s]) && p.totals[k] !== "" && !S.works(k, p.signs, p.totals, got)) bad.totals.add(k);
     });
-    show("is-done");
-  }, 500);
-}
-
-function handleKeyupOperator({ target }) {
-  const value = target.value
-    .replace(/[^-+*xX×−–\\/%÷]/g, "")
-    .replace(/[*xX×]/, "×")
-    .replace(/[-−–]/, "−")
-    .replace(/[\\/%÷]/, "÷");
-  if (target.value !== value) {
-    target.value = value;
+    return bad;
   }
-  target.className = inputClass[value] || "";
-  checkBoard();
-}
 
-function handleKeyupSolution({ target }) {
-  if (Number(target.value) > 504) {
-    target.value = 504;
+  const full = (p) => p.signs.every(Boolean) && p.totals.every((t) => t !== "");
+
+  function draw(page) {
+    const p = page.puzzle, { setup } = page, marks = setup ? [] : page.marks, bad = wrong(p, marks);
+    boardEl.classList.toggle("is-playing", !setup);
+    signInputs.forEach((input, i) => {
+      const s = p.signs[i];
+      input.value = s ? SIGN[s] : "";
+      input.className = NAMES[s] || "";
+      input.readOnly = !setup;
+      input.tabIndex = setup ? 0 : -1;
+    });
+    totalInputs.forEach((input, k) => {
+      const t = p.totals[k];
+      if (document.activeElement !== input) input.value = String(t).replace("-", "−");
+      input.readOnly = !setup;
+      input.tabIndex = setup ? 0 : -1;
+      input.classList.toggle("is-error", bad.totals.has(k));
+    });
+    squares.forEach((el, i) => {
+      const v = marks[i], notes = !v && !setup ? page.notes[i] : 0;
+      if (notes) el.innerHTML = `<span class="notes">${[1, 2, 3, 4, 5, 6, 7, 8, 9].filter((d) => notes & (1 << d)).map((d) => `<i>${d}</i>`).join("")}</span>`;
+      else el.textContent = v || "";
+      el.disabled = setup;
+      el.classList.toggle("is-selected", !setup && i === page.selected);
+      el.classList.toggle("is-found", !!v && !!page.by[i]);
+      el.classList.toggle("is-new", page.latest.has(i));
+      el.classList.toggle("is-error", bad.squares.has(i));
+      el.tabIndex = i === page.selected ? 0 : -1;
+      el.setAttribute("aria-label", `Row ${Math.floor(i / 3) + 1}, column ${(i % 3) + 1}: ${v ? `${v}${page.by[i] ? ", from the answer" : ""}` : notes ? "empty, with notes" : "empty"}`);
+    });
+    padEl.querySelectorAll(".ps-key").forEach((b) => b.classList.toggle("is-used", marks.includes(+b.dataset.n) && b.dataset.n !== "0"));
   }
-  checkBoard();
-}
 
-let lastPuzzle = null;
+  function put(page, i, v) {
+    if (page.setup) return;
+    if (page.noting && v) page.note(i, v);
+    else page.mark([[i, v]]);
+  }
 
-/** Fill in one of the puzzles in puzzles.js; the solver then fills in the numbers. */
-function fillRandom() {
-  const puzzles = CrissCrossPuzzles;
-  const puzzle = Playset.random.another(puzzles, lastPuzzle);
-  lastPuzzle = puzzle;
-  operatorInputs.forEach((input, i) => {
-    input.value = SIGN[puzzle.ops[i]];
-    input.className = inputClass[input.value];
+  const page = window.PuzzlePage({
+    key: "crisscross",
+    most: 9,
+    things: "numbers",
+    none: "No numbers fit these signs and totals.",
+    how: {
+      play: "Tap a square, then a number. Each of 1 to 9 goes in once.",
+      setup: "Type the signs (+ − × ÷) and totals from your puzzle.",
+    },
+    read(s) {
+      if (!Array.isArray(s.signs) || s.signs.length !== 12 || !Array.isArray(s.totals) || s.totals.length !== 6) return null;
+      return {
+        size: 3,
+        signs: s.signs.map((v) => (Object.hasOwn(SIGN, v) ? v : "")),
+        totals: s.totals.map((t) => (t !== "" && t !== null && Number.isInteger(+t) && Math.abs(+t) <= MOST ? +t : "")),
+      };
+    },
+    random(size, last) {
+      const other = CrissCrossPuzzles.filter((p) => !last || [...p.ops].join() !== last.signs.join() || p.totals.join() !== last.totals.join());
+      const p = Playset.random.pick(other);
+      return { size: 3, signs: [...p.ops], totals: [...p.totals] };
+    },
+    clear: () => ({ size: 3, signs: new Array(12).fill(""), totals: new Array(6).fill("") }),
+    blank: (p) => !p.signs.some(Boolean) && p.totals.every((t) => t === ""),
+    resize: (p) => p,
+    count: () => 9,
+    solve: (p) => (full(p) ? S.solveAll(p.signs, p.totals, 2) : Object.assign([], { why: "Some signs or totals are missing. Fill them in with Set up." })),
+    next(p, marks, answer) {
+      const s = S.next(p.signs, p.totals, marks, answer);
+      return s && { got: [[s.i, s.v]], words: `Row ${Math.floor(s.i / 3) + 1}, column ${(s.i % 3) + 1} is ${s.v}. ${s.why || "This one is harder to see."}` };
+    },
+    full: (p, marks) => marks.every(Boolean),
+    finished: (p, marks) => full(p) && marks.every(Boolean) && new Set(marks).size === 9 && S.fitsAllClues(p.signs, p.totals, marks),
+    pace: () => 900, // (there are only nine)
+    name: (i, v) => `The ${v} at row ${Math.floor(i / 3) + 1}, column ${(i % 3) + 1}`,
+    focus: (i) => { if (boardEl.contains(document.activeElement)) squares[i].focus(); },
+    draw,
+    key(e, page) {
+      if (/^[1-9]$/.test(e.key)) put(page, page.selected, +e.key);
+      else if (e.key === "Backspace" || e.key === "Delete" || e.key === "0") put(page, page.selected, 0);
+    },
   });
-  solutionInputs.forEach((input, i) => {
-    input.value = puzzle.totals[i];
+
+  boardEl.addEventListener("click", (e) => {
+    const i = squares.indexOf(e.target.closest(".blank"));
+    if (i < 0 || page.setup) return;
+    page.selected = i;
+    draw(page);
   });
-  // The last answer goes at once; the new one shows a moment later.
-  resetBlanks();
-  checkBoard();
-}
 
-/** Empty every sign and total. */
-function clearGrid() {
-  showClues({ signs: [], totals: [] });
-  if (operatorInputs[0]) operatorInputs[0].focus();
-}
-
-/* ---------- saving: the signs and totals typed in ---------- */
-
-function save() {
-  Playset.store.write(STORAGE_KEY, {
-    signs: [...operatorInputs].map(({ value }) => OP[value] || ""),
-    totals: [...solutionInputs].map(({ value }) => value),
-  }); // private mode: carry on
-}
-
-/** A save made safe: 12 signs (+ - X / or "") and 6 totals (whole numbers up to 504, or ""). */
-function normalizeClues(saved) {
-  const s = saved && typeof saved === "object" ? saved : {};
-  const signs = Array.isArray(s.signs) ? s.signs : [];
-  const totals = Array.isArray(s.totals) ? s.totals : [];
-  return {
-    signs: Array.from({ length: 12 }, (_, i) => (Object.hasOwn(SIGN, signs[i]) ? signs[i] : "")),
-    totals: Array.from({ length: 6 }, (_, i) => {
-      const n = Number(totals[i]);
-      return totals[i] !== "" && totals[i] !== null && Number.isInteger(n) && n >= -504 && n <= 504 ? String(n) : "";
-    }),
-  };
-}
-
-/** Put signs and totals in the boxes, then solve if they're all there. */
-function showClues(saved) {
-  const { signs, totals } = normalizeClues(saved);
-  operatorInputs.forEach((input, i) => {
-    input.value = signs[i] ? SIGN[signs[i]] : "";
-    input.className = inputClass[input.value] || "";
+  // "input" covers typing on any keyboard, pasting and autofill alike.
+  signInputs.forEach((input, i) => input.addEventListener("input", () => {
+    const signs = page.puzzle.signs.slice();
+    signs[i] = S.readSign(input.value);
+    input.value = SIGN[signs[i]] || "";
+    page.change({ ...page.puzzle, signs });
+  }));
+  totalInputs.forEach((input, k) => {
+    input.addEventListener("input", () => {
+      const minus = /^\s*[-−–]/.test(input.value), digits = input.value.replace(/\D/g, "");
+      const n = Math.min(MOST, +digits) * (minus ? -1 : 1);
+      input.value = digits ? String(n).replace("-", "−") : minus ? "−" : "";
+      const totals = page.puzzle.totals.slice();
+      totals[k] = digits ? n : "";
+      page.change({ ...page.puzzle, totals });
+    });
+    input.addEventListener("blur", () => draw(page));
   });
-  solutionInputs.forEach((input, i) => {
-    input.value = totals[i];
+
+  for (let n = 1; n <= 9; n++) padEl.insertAdjacentHTML("beforeend", `<button type="button" class="ps-key" data-n="${n}">${n}</button>`);
+  padEl.insertAdjacentHTML("beforeend", '<button type="button" class="ps-key" data-n="0" aria-label="Erase"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>');
+  padEl.addEventListener("click", (e) => {
+    const k = e.target.closest(".ps-key");
+    if (k) put(page, page.selected, +k.dataset.n);
   });
-  resetBlanks();
-  checkBoard();
-}
 
-document.querySelector("#random").addEventListener("click", fillRandom);
-document.querySelector("#clear").addEventListener("click", clearGrid);
-
-// "input" covers typing on any keyboard, pasting and autofill alike.
-operatorInputs.forEach((el) => {
-  el.addEventListener("input", handleKeyupOperator);
-});
-
-solutionInputs.forEach((el) => {
-  el.addEventListener("input", handleKeyupSolution);
-});
-
-// Names a screen reader can say: which problem each sign or total belongs to.
-const SIGN_NAMES = [
-  "Row 1, first sign", "Row 1, second sign",
-  "Column 1, first sign", "Column 2, first sign", "Column 3, first sign",
-  "Row 2, first sign", "Row 2, second sign",
-  "Column 1, second sign", "Column 2, second sign", "Column 3, second sign",
-  "Row 3, first sign", "Row 3, second sign",
-];
-const TOTAL_NAMES = ["Row 1 total", "Row 2 total", "Row 3 total", "Column 1 total", "Column 2 total", "Column 3 total"];
-operatorInputs.forEach((el, i) => el.setAttribute("aria-label", SIGN_NAMES[i] || "Sign"));
-solutionInputs.forEach((el, i) => el.setAttribute("aria-label", TOTAL_NAMES[i] || "Total"));
-
-showClues(Playset.store.read(STORAGE_KEY)); // a broken save starts fresh
-
-if (operatorInputs[0]) {
-  operatorInputs[0].focus();
-}
+  // Names a screen reader can say: which problem each sign or total belongs to.
+  signInputs.forEach((el, i) => {
+    const line = S.LINES.find(({ signs }) => signs.includes(i));
+    el.setAttribute("aria-label", `${line.name[0].toUpperCase()}${line.name.slice(1)}, ${line.signs[0] === i ? "first" : "second"} sign`);
+  });
+  totalInputs.forEach((el, k) => el.setAttribute("aria-label", `${S.LINES[k].name[0].toUpperCase()}${S.LINES[k].name.slice(1)} total`));
+  page.update();
+  window.CrissCrossApp = page;
+})();

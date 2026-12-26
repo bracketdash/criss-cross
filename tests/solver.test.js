@@ -1,16 +1,7 @@
-// Criss-Cross Solver checks. Run with: npm test, or node tests/solver.test.js
+// Criss-Cross checks. Run with: npm test, or node tests/solver.test.js
 // Operators are numbered row 1 (0-1), between rows 1 and 2 (2-4), row 2 (5-6),
 // between rows 2 and 3 (7-9), row 3 (10-11). Totals: three rows, then three columns.
-const fs = require("fs");
-const path = require("path");
-const vm = require("vm");
-
-const fake = () => ({ focus() {}, addEventListener() {}, setAttribute() {}, value: "", className: "", innerHTML: "" });
-const Playset = require("playset/utils"); // its store finds no localStorage in Node: nothing is read or saved
-const sandbox = { document: { querySelectorAll: () => [fake()], querySelector: () => fake() }, setTimeout, Playset };
-vm.createContext(sandbox);
-vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8"), sandbox);
-const { solve, fitsAllClues, handleKeyupOperator } = sandbox;
+const { solve, fitsAllClues, readSign, next } = require("../solver.js");
 
 const { check, done } = require("./check.js").suite();
 
@@ -55,15 +46,8 @@ function totals(p, o) {
 }
 
 // Typing operators: × − ÷ and keyboard stand-ins all work.
-const typed = (v) => {
-  const target = { value: v, className: "" };
-  try {
-    handleKeyupOperator({ target });
-  } catch (e) {
-    // checkBoard touches the page; only the cleaned value matters here.
-  }
-  return target.value;
-};
+const SIGN = { "+": "+", "-": "−", X: "×", "/": "÷" };
+const typed = (v) => SIGN[readSign(v)] || "";
 check("× stays ×", typed("×") === "×");
 check("x becomes ×", typed("x") === "×");
 check("* becomes ×", typed("*") === "×");
@@ -91,6 +75,11 @@ PUZZLES.forEach((p, n) => {
     p.totals.every((t) => Number.isInteger(t) && t >= 1 && t <= 504), p.totals);
   const found = solve(o, p.totals);
   check(name + ": the solver finds an answer", !!found && fitsAllClues(o, p.totals, found));
+  // Shown a step at a time to the end: every number is right, and nearly all have a reason.
+  const known = new Array(9).fill(0);
+  let right = true, reasons = 0;
+  for (let s; (s = next(o, p.totals, known, found)); known[s.i] = s.v) { right = right && s.v === found[s.i]; reasons += s.why ? 1 : 0; }
+  check(name + ": every step is right, and most say why", right && known.every(Boolean) && reasons >= 7, reasons);
   const answers = allOrders.filter((q) => fitsAllClues(o, p.totals, q)).length;
   check(name + ": exactly one answer", answers === 1, answers);
 });

@@ -1,7 +1,7 @@
 {
   "name": "criss-cross",
   "private": true,
-  "description": "Fills in a Criss-Cross number grid: the numbers 1 to 9 that make every row and column come out to its total.",
+  "description": "Play Criss-Cross with or without hints: fit 1 to 9 so every row and column makes its total. Or put in a puzzle to see its answer.",
   "scripts": {
     "test": "node --test",
     "stamp": "node tools/stamp.js"
